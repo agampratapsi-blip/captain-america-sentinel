@@ -1,6 +1,10 @@
 # CAPTAIN AMERICA: SENTINEL
 
-A 3D WebGL browser game inspired by [AEGIS](https://aegis.mnimiy.com/).
+A 3D WebGL browser game inspired by [AEGIS](https://aegis.mnimiy.com/). *(Unofficial fan project.)*
+
+## Play Online (Chrome / Desktop / Mobile)
+
+**[Play Live on GitHub Pages](https://agampratapsi-blip.github.io/captain-america-sentinel/)**
 
 ## Run Locally
 
