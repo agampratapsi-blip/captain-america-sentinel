@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="wordmark" viewBox="0 0 490 90" fill="none" stroke="none" role="img" aria-label="SENTINEL">
+  <title>SENTINEL</title>
+  <defs>
+    <linearGradient id="titanium" x1="0" x2=".065" y1="0" y2="1"><stop stop-color="#ffffff"/><stop offset=".44" stop-color="#edf6ff"/><stop offset=".45" stop-color="#d2e4f4"/><stop offset="1" stop-color="#8eb0cc"/></linearGradient>
+    <linearGradient id="crimson" x1="0" x2=".07" y1="0" y2="1"><stop stop-color="#ff6b78"/><stop offset=".44" stop-color="#ea2338"/><stop offset=".45" stop-color="#cf162b"/><stop offset="1" stop-color="#960f1e"/></linearGradient>
+    <linearGradient id="cobalt" x1="0" x2=".07" y1="0" y2="1"><stop stop-color="#7cd4ff"/><stop offset=".45" stop-color="#2c84ff"/><stop offset="1" stop-color="#1146a8"/></linearGradient>
+  </defs>
+  <g transform="translate(8 2) skewX(-7)">
+    <!-- S (Crimson) -->
+    <path fill="url(#crimson)" d="M16 0H58L54 18H26V33H49L60 44V74L48 86H4L8 68H38V51H15L4 40V12Z"/>
+    <!-- E N T I N E L (Titanium + Cobalt Star Accent) -->
+    <path fill="url(#titanium)" d="M68 0H120L116 18H89V33H114V51H89V68H118V86H68Z
+      M129 0H151L173 48V0H193V86H172L149 38V86H129Z
+      M202 0H262L258 18H242V86H220V18H202Z
+      M270 0H292V86H270Z
+      M303 0H325L347 48V0H367V86H346L323 38V86H303Z
+      M377 0H429L425 18H398V33H423V51H398V68H427V86H377Z
+      M438 0H460V68H486L482 86H438Z"/>
+    <!-- Vibranium underline stripe -->
+    <rect x="4" y="92" width="128" height="4" fill="url(#cobalt)" opacity="0.9"/>
+  </g>
+</svg>
