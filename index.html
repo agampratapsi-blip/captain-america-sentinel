@@ -1,0 +1,1825 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SENTINEL — Captain America 3D Browser Game</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070b14;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+    .glass {
+      background: rgba(10, 16, 30, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .hud-text {
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    }
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.5rem;
+      height: 1.45rem;
+      padding: 0 0.35rem;
+      border-radius: 0.25rem;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      50% { transform: scale(1.06); opacity: 0.5; }
+      100% { transform: scale(0.95); opacity: 0.9; }
+    }
+    .shield-pulse {
+      animation: pulseRing 2s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="text-slate-100 antialiased">
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top Navigation / Status Bar (AEGIS-inspired) -->
+  <header class="fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2 px-3 py-2 pointer-events-none">
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <div class="glass rounded-lg px-3 py-1.5 flex items-center gap-2.5">
+        <div class="w-6 h-6 rounded-full flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-100 to-blue-700 border border-white/50 shadow">
+          <span class="text-[11px] font-black text-blue-950">★</span>
+        </div>
+        <div>
+          <div class="text-xs font-black tracking-widest uppercase text-white leading-none">SENTINEL</div>
+          <div id="modeBadge" class="text-[11px] text-sky-300 font-medium leading-tight">Explore City</div>
+        </div>
+      </div>
+
+      <button id="btnMenu" class="glass hover:bg-slate-800/80 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+        Modes <span class="text-slate-400 ml-1">[P]</span>
+      </button>
+      <button id="btnHangar" class="glass hover:bg-slate-800/80 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+        Hangar <span class="text-slate-400 ml-1">[G]</span>
+      </button>
+    </div>
+
+    <!-- Objective Banner -->
+    <div id="objectiveBanner" class="glass rounded-lg px-3.5 py-1.5 text-xs font-medium text-amber-200 hidden sm:flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+      <span id="objectiveText">Roam the city, leap rooftops &amp; smash Hydra crates.</span>
+    </div>
+
+    <div class="flex items-center gap-1.5 pointer-events-auto">
+      <button id="btnWeather" class="glass hover:bg-slate-800/80 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer" title="Cycle Weather / Time of Day">
+        ☀ Day
+      </button>
+      <button id="btnStats" class="glass hover:bg-slate-800/80 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+        Stats
+      </button>
+      <button id="btnControls" class="glass hover:bg-slate-800/80 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+        Controls [H]
+      </button>
+      <button id="btnAudio" class="glass hover:bg-slate-800/80 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer" title="Toggle Sound">
+        🔊
+      </button>
+      <button id="btnFullscreen" class="glass hover:bg-slate-800/80 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer" title="Fullscreen">
+        ⛶
+      </button>
+    </div>
+  </header>
+
+  <!-- Crosshair -->
+  <div id="crosshair" class="fixed inset-0 pointer-events-none z-10 flex items-center justify-center">
+    <div class="relative w-7 h-7 flex items-center justify-center opacity-80">
+      <div class="w-5 h-5 rounded-full border border-sky-300/70"></div>
+      <div class="absolute w-1 h-1 rounded-full bg-white"></div>
+    </div>
+  </div>
+
+  <!-- Left HUD: Armor, Stamina, Shield Status, Suit Name -->
+  <div class="fixed bottom-4 left-4 z-20 pointer-events-none flex flex-col gap-2 w-60 sm:w-64">
+    <div class="glass rounded-xl p-3 space-y-2">
+      <div class="flex items-center justify-between text-xs">
+        <span id="hudSuitName" class="font-bold tracking-wide text-sky-300 uppercase">Classic First Avenger</span>
+        <span id="hudShieldState" class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">SHIELD READY</span>
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>Armor</span>
+          <span id="hudArmorVal" class="font-mono tabular-nums">100%</span>
+        </div>
+        <div class="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+          <div id="hudArmorBar" class="h-full bg-gradient-to-r from-red-500 via-sky-400 to-blue-500 transition-all duration-150" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>Super-Soldier Stamina</span>
+          <span id="hudStaminaVal" class="font-mono tabular-nums">100%</span>
+        </div>
+        <div class="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+          <div id="hudStaminaBar" class="h-full bg-amber-400 transition-all duration-100" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-1 border-t border-slate-700/60 text-xs font-mono tabular-nums">
+        <span><span id="hudSpeed" class="text-white font-bold">0</span> <span class="text-slate-400">KM/H</span></span>
+        <span><span id="hudAlt" class="text-white font-bold">0</span> <span class="text-slate-400">M</span></span>
+        <span id="hudCombo" class="text-amber-300 font-bold hidden">x1 COMBO</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right HUD: Action Hints (Desktop) -->
+  <div class="fixed bottom-4 right-4 z-20 pointer-events-none hidden md:block">
+    <div class="glass rounded-xl px-3 py-2 text-xs space-y-1 text-slate-200">
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-slate-400">Move / Sprint</span>
+        <span><span class="keycap">WASD</span> + <span class="keycap">Shift</span></span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-slate-400">Super Leap</span>
+        <span class="keycap">Space</span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-slate-400">Throw Shield</span>
+        <span><span class="keycap">LMB</span> / <span class="keycap">F</span></span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-slate-400">Shield Guard</span>
+        <span><span class="keycap">RMB</span> / <span class="keycap">K</span></span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-slate-400">Melee / Slam</span>
+        <span><span class="keycap">J</span> / <span class="keycap">Q</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Touch Controls (shown on touch devices) -->
+  <div id="touchControls" class="fixed inset-x-0 bottom-28 z-20 hidden justify-between px-4 pointer-events-none">
+    <div id="touchPad" class="w-28 h-28 rounded-full glass pointer-events-auto relative flex items-center justify-center">
+      <div id="touchKnob" class="w-11 h-11 rounded-full bg-sky-400/60 border border-white/60"></div>
+    </div>
+    <div class="grid grid-cols-2 gap-2 pointer-events-auto">
+      <button id="tThrow" class="glass active:bg-red-600/60 rounded-xl px-3 py-3 text-xs font-bold">🛡 Throw</button>
+      <button id="tGuard" class="glass active:bg-blue-600/60 rounded-xl px-3 py-3 text-xs font-bold">⛨ Guard</button>
+      <button id="tLeap" class="glass active:bg-amber-600/60 rounded-xl px-3 py-3 text-xs font-bold">⬆ Leap</button>
+      <button id="tSlam" class="glass active:bg-purple-600/60 rounded-xl px-3 py-3 text-xs font-bold">⚡ Slam</button>
+    </div>
+  </div>
+
+  <!-- Center Notification Toast -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 glass rounded-full px-4 py-1.5 text-xs font-bold tracking-wide text-white opacity-0 transition-opacity duration-300 pointer-events-none">
+    Toast
+  </div>
+
+  <!-- Main Menu / Mode Select Modal -->
+  <div id="menuModal" class="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-full bg-gradient-to-br from-red-600 via-white to-blue-700 flex items-center justify-center shadow-lg border-2 border-white/70 shield-pulse">
+            <span class="text-lg font-black text-blue-950">★</span>
+          </div>
+          <div>
+            <h1 class="text-xl sm:text-2xl font-black tracking-wider uppercase text-white">CAPTAIN AMERICA: SENTINEL</h1>
+            <p class="text-xs text-slate-300">3D WebGL Vibranium Shield &amp; City Sandbox — inspired by AEGIS</p>
+          </div>
+        </div>
+        <button id="btnCloseMenu" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button data-mode="explore" class="mode-card text-left p-3.5 rounded-xl bg-slate-900/80 hover:bg-sky-950/70 border border-slate-700 hover:border-sky-400 transition cursor-pointer">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-white">Explore the City</span>
+            <span class="text-xs text-sky-400 font-semibold">Free Roam</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Super-leap across skyscrapers, skim Northstar Harbor, and shatter destructible Hydra crates.</p>
+        </button>
+
+        <button data-mode="patrol" class="mode-card text-left p-3.5 rounded-xl bg-slate-900/80 hover:bg-red-950/60 border border-slate-700 hover:border-red-400 transition cursor-pointer">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-white">City Patrol</span>
+            <span class="text-xs text-red-400 font-semibold">Combat Waves</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Drop to street level and neutralize Hydra Troopers, Drones &amp; Heavy Mechs with shield ricochets.</p>
+        </button>
+
+        <button data-mode="invasion" class="mode-card text-left p-3.5 rounded-xl bg-slate-900/80 hover:bg-purple-950/60 border border-slate-700 hover:border-purple-400 transition cursor-pointer">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-white">Invasion: Close the Rift</span>
+            <span class="text-xs text-purple-400 font-semibold">Boss Assault</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Destroy the 3 Hydra Energy Relays shielding the sky portal, then shatter the Rift Core.</p>
+        </button>
+
+        <button data-mode="run" class="mode-card text-left p-3.5 rounded-xl bg-slate-900/80 hover:bg-amber-950/60 border border-slate-700 hover:border-amber-400 transition cursor-pointer">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-white">Shield Run</span>
+            <span class="text-xs text-amber-400 font-semibold">Race the Clock</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Sprint &amp; super-leap through 10 glowing aerial &amp; rooftop rings across the skyline.</p>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-700/60 text-xs text-slate-400">
+        <span>Click the 3D viewport to lock mouse aim (or drag to look). Press <span class="keycap">G</span> for Suit Hangar.</span>
+        <button id="btnResume" class="bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-2 rounded-lg transition cursor-pointer">
+          Deploy Now
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Suit Hangar Modal -->
+  <div id="hangarModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-black uppercase tracking-wider text-white">Suit Hangar</h2>
+          <p class="text-xs text-slate-400">Equip a tactical suit to customize appearance, shield style &amp; abilities</p>
+        </div>
+        <button id="btnCloseHangar" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer">✕</button>
+      </div>
+      <div id="suitGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </div>
+  </div>
+
+  <!-- Controls Modal -->
+  <div id="controlsModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-black uppercase tracking-wider text-white">Controls &amp; Combat Manual</h2>
+        <button id="btnCloseControls" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer">✕</button>
+      </div>
+      <div class="space-y-2 text-xs text-slate-200">
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Move / Strafe</span><span><span class="keycap">W</span> <span class="keycap">A</span> <span class="keycap">S</span> <span class="keycap">D</span></span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Super-Soldier Sprint / Charge</span><span class="keycap">Shift</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Super Leap (tap again mid-air to double-vault)</span><span class="keycap">Space</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Throw Vibranium Shield (auto-ricochets!)</span><span><span class="keycap">Left Click</span> or <span class="keycap">F</span></span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Shield Guard &amp; Deflect Bolts</span><span><span class="keycap">Right Click</span> or <span class="keycap">K</span></span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Melee Strike / Shield Bash</span><span class="keycap">J</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Shockwave Ground Slam</span><span class="keycap">Q</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Focus / Lock-On Nearest Threat</span><span class="keycap">Tab</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span>Suit Hangar / Mode Menu / Restart</span><span><span class="keycap">G</span> / <span class="keycap">P</span> / <span class="keycap">R</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats Modal -->
+  <div id="statsModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-black uppercase tracking-wider text-white">Mission Statistics</h2>
+        <button id="btnCloseStats" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1 cursor-pointer">✕</button>
+      </div>
+      <div id="statsBody" class="space-y-2 text-xs font-mono"></div>
+    </div>
+  </div>
+
+  <!-- Armor Offline Overlay -->
+  <div id="offlineOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-red-950/70 backdrop-blur-sm p-4">
+    <div class="glass rounded-2xl max-w-sm w-full p-6 text-center space-y-4 border border-red-500/40">
+      <div class="text-2xl font-black uppercase tracking-widest text-red-400">Armor Offline</div>
+      <p class="text-xs text-slate-300">Cap took too much damage! Press <span class="keycap">R</span> or click below to redeploy.</p>
+      <button id="btnRetry" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-xl text-sm transition cursor-pointer">
+        Redeploy [R]
+      </button>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // =========================================================================
+    // 1. PROCEDURAL WEB AUDIO SYNTHESIZER
+    // =========================================================================
+    const Sound = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      playTone(freq, endFreq, dur, type = "sine", vol = 0.15) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== freq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      },
+      shieldThrow() {
+        this.init();
+        this.playTone(520, 220, 0.18, "triangle", 0.16);
+      },
+      shieldClang() {
+        this.init();
+        // Vibranium metallic ring
+        this.playTone(1320, 1280, 0.24, "sine", 0.18);
+        this.playTone(2180, 1940, 0.18, "triangle", 0.1);
+      },
+      leap() {
+        this.init();
+        this.playTone(140, 420, 0.16, "sine", 0.14);
+      },
+      slam() {
+        this.init();
+        this.playTone(130, 35, 0.35, "sawtooth", 0.22);
+      },
+      hit() {
+        this.init();
+        this.playTone(240, 75, 0.12, "square", 0.12);
+      },
+      laser() {
+        this.init();
+        this.playTone(760, 260, 0.12, "sawtooth", 0.08);
+      },
+      ring() {
+        this.init();
+        this.playTone(660, 990, 0.18, "sine", 0.15);
+      }
+    };
+
+    // =========================================================================
+    // 2. MINIMAL ZERO-DEPENDENCY 3D WEBGL ENGINE (Mat4, Shader, Box/Sphere Mesh)
+    // =========================================================================
+    const canvas = document.getElementById("gameCanvas");
+    const gl = canvas.getContext("webgl2", { antialias: true, powerPreference: "high-performance" }) ||
+               canvas.getContext("webgl", { antialias: true });
+
+    if (!gl) {
+      document.body.innerHTML = '<div class="p-8 text-center text-red-400">WebGL is required to run SENTINEL.</div>';
+      return;
+    }
+
+    const vsSource = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uProj;
+      uniform mat4 uView;
+      uniform mat4 uModel;
+      varying vec3 vNorm;
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNorm = normalize(mat3(uModel) * aNorm);
+        gl_Position = uProj * uView * wp;
+      }
+    `;
+
+    const fsSource = `
+      precision mediump float;
+      varying vec3 vNorm;
+      varying vec3 vWorldPos;
+      uniform vec3 uColor;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform vec3 uAmbient;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform vec3 uCamPos;
+      uniform float uEmissive;
+      uniform float uWindowGrid;
+
+      void main() {
+        vec3 n = normalize(vNorm);
+        float diff = max(dot(n, normalize(uSunDir)), 0.0);
+        vec3 base = uColor;
+
+        // Procedural skyscraper windows for buildings
+        if (uWindowGrid > 0.5 && abs(n.y) < 0.5) {
+          float wx = step(0.32, fract(vWorldPos.x * 0.25 + vWorldPos.z * 0.25));
+          float wy = step(0.38, fract(vWorldPos.y * 0.22));
+          float lit = wx * wy;
+          float flicker = fract(sin(floor(vWorldPos.x * 0.25) * 12.9898 + floor(vWorldPos.y * 0.22) * 78.233) * 43758.5453);
+          vec3 winCol = flicker > 0.45 ? vec3(0.75, 0.88, 1.0) : vec3(0.15, 0.22, 0.34);
+          base = mix(base, winCol, lit * 0.65);
+        }
+
+        // Specular highlight
+        vec3 viewDir = normalize(uCamPos - vWorldPos);
+        vec3 halfDir = normalize(normalize(uSunDir) + viewDir);
+        float spec = pow(max(dot(n, halfDir), 0.0), 24.0) * 0.25;
+
+        vec3 col = base * (uAmbient + uSunColor * diff) + vec3(spec) + base * uEmissive;
+
+        // Exponential distance fog
+        float dist = length(uCamPos - vWorldPos);
+        float fog = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+        col = mix(col, uFogColor, clamp(fog, 0.0, 1.0));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(s));
+      }
+      return s;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const loc = {
+      aPos: gl.getAttribLocation(prog, "aPos"),
+      aNorm: gl.getAttribLocation(prog, "aNorm"),
+      uProj: gl.getUniformLocation(prog, "uProj"),
+      uView: gl.getUniformLocation(prog, "uView"),
+      uModel: gl.getUniformLocation(prog, "uModel"),
+      uColor: gl.getUniformLocation(prog, "uColor"),
+      uSunDir: gl.getUniformLocation(prog, "uSunDir"),
+      uSunColor: gl.getUniformLocation(prog, "uSunColor"),
+      uAmbient: gl.getUniformLocation(prog, "uAmbient"),
+      uFogColor: gl.getUniformLocation(prog, "uFogColor"),
+      uFogDensity: gl.getUniformLocation(prog, "uFogDensity"),
+      uCamPos: gl.getUniformLocation(prog, "uCamPos"),
+      uEmissive: gl.getUniformLocation(prog, "uEmissive"),
+      uWindowGrid: gl.getUniformLocation(prog, "uWindowGrid"),
+    };
+
+    // Geometry builders: Unit Cube & Unit Cylinder/Disc (for Shield & Rings)
+    function createMesh(verts, norms) {
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      const nbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, nbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norms), gl.STATIC_DRAW);
+      return { vbo, nbo, count: verts.length / 3 };
+    }
+
+    const cubeMesh = (() => {
+      const p = [
+        // Front
+        -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
+        // Back
+         0.5,-0.5,-0.5, -0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5, 0.5,-0.5,
+        // Top
+        -0.5, 0.5, 0.5,  0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
+        // Bottom
+        -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5, 0.5,
+        // Right
+         0.5,-0.5, 0.5,  0.5,-0.5,-0.5,  0.5, 0.5,-0.5,  0.5,-0.5, 0.5,  0.5, 0.5,-0.5,  0.5, 0.5, 0.5,
+        // Left
+        -0.5,-0.5,-0.5, -0.5,-0.5, 0.5, -0.5, 0.5, 0.5, -0.5,-0.5,-0.5, -0.5, 0.5, 0.5, -0.5, 0.5,-0.5
+      ];
+      const n = [
+        0,0,1, 0,0,1, 0,0,1, 0,0,1, 0,0,1, 0,0,1,
+        0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
+        0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,1,0, 0,1,0,
+        0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0,
+        1,0,0, 1,0,0, 1,0,0, 1,0,0, 1,0,0, 1,0,0,
+        -1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0, -1,0,0
+      ];
+      return createMesh(p, n);
+    })();
+
+    const discMesh = (() => {
+      const segs = 20, p = [], n = [];
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        const c0 = Math.cos(a0) * 0.5, s0 = Math.sin(a0) * 0.5;
+        const c1 = Math.cos(a1) * 0.5, s1 = Math.sin(a1) * 0.5;
+        // Top
+        p.push(0, 0.5, 0, c0, 0.5, s0, c1, 0.5, s1);
+        n.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+        // Bottom
+        p.push(0, -0.5, 0, c1, -0.5, s1, c0, -0.5, s0);
+        n.push(0, -1, 0, 0, -1, 0, 0, -1, 0);
+        // Side
+        const nx = Math.cos((a0 + a1) * 0.5), nz = Math.sin((a0 + a1) * 0.5);
+        p.push(c0, -0.5, s0, c1, -0.5, s1, c1, 0.5, s1);
+        n.push(nx, 0, nz, nx, 0, nz, nx, 0, nz);
+        p.push(c0, -0.5, s0, c1, 0.5, s1, c0, 0.5, s0);
+        n.push(nx, 0, nz, nx, 0, nz, nx, 0, nz);
+      }
+      return createMesh(p, n);
+    })();
+
+    // Fast Matrix4 helpers
+    function mat4Identity() {
+      return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+    }
+    function mat4Perspective(fov, aspect, near, far) {
+      const f = 1.0 / Math.tan(fov / 2), nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+    function mat4LookAt(eye, center, up) {
+      let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+      let len = Math.hypot(zx, zy, zz) || 1;
+      zx /= len; zy /= len; zz /= len;
+      let xx = up[1] * zz - up[2] * zy;
+      let xy = up[2] * zx - up[0] * zz;
+      let xz = up[0] * zy - up[1] * zx;
+      len = Math.hypot(xx, xy, xz) || 1;
+      xx /= len; xy /= len; xz /= len;
+      const yx = zy * xz - zz * xy;
+      const yy = zz * xx - zx * xz;
+      const yz = zx * xy - zy * xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
+        -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
+        -(zx*eye[0]+zy*eye[1]+zz*eye[2]),
+        1
+      ]);
+    }
+    function mat4TRS(tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+      const cx = Math.cos(rx), sxr = Math.sin(rx);
+      const cy = Math.cos(ry), syr = Math.sin(ry);
+      const cz = Math.cos(rz), szr = Math.sin(rz);
+      // Y * X * Z order
+      const m00 = cy * cz + syr * sxr * szr;
+      const m01 = cz * syr * sxr - cy * szr;
+      const m02 = cx * syr;
+      const m10 = cx * szr;
+      const m11 = cx * cz;
+      const m12 = -sxr;
+      const m20 = cy * sxr * szr - cz * syr;
+      const m21 = syr * szr + cy * cz * sxr;
+      const m22 = cy * cx;
+      return new Float32Array([
+        m00 * sx, m10 * sx, m20 * sx, 0,
+        m01 * sy, m11 * sy, m21 * sy, 0,
+        m02 * sz, m12 * sz, m22 * sz, 0,
+        tx, ty, tz, 1
+      ]);
+    }
+
+    let boundMesh = null;
+    function drawMesh(mesh, modelMat, color, emissive = 0.0, windowGrid = 0.0) {
+      if (boundMesh !== mesh) {
+        boundMesh = mesh;
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+        gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(loc.aPos);
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.nbo);
+        gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(loc.aNorm);
+      }
+      gl.uniformMatrix4fv(loc.uModel, false, modelMat);
+      gl.uniform3fv(loc.uColor, color);
+      gl.uniform1f(loc.uEmissive, emissive);
+      gl.uniform1f(loc.uWindowGrid, windowGrid);
+      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+    }
+
+    // =========================================================================
+    // 3. SUITS (HANGAR), WEATHERS & GAME DATA
+    // =========================================================================
+    const SUITS = [
+      {
+        id: "classic",
+        name: "Classic First Avenger",
+        tag: "Balanced",
+        desc: "Iconic star-spangled blue, leather harness, and classic red-white-blue Vibranium shield.",
+        primary: [0.12, 0.34, 0.72],
+        secondary: [0.85, 0.16, 0.18],
+        accent: [0.92, 0.94, 0.98],
+        shieldOuter: [0.85, 0.12, 0.16],
+        shieldMid: [0.95, 0.96, 0.98],
+        shieldCore: [0.10, 0.30, 0.72],
+        speedMult: 1.0,
+        dmgMult: 1.0,
+        leapMult: 1.0
+      },
+      {
+        id: "stealth",
+        name: "Stealth Strike (S.H.I.E.L.D.)",
+        tag: "High Speed",
+        desc: "Navy & silver tactical stealth suit built for rapid rooftop parkour and fast shield throws.",
+        primary: [0.10, 0.18, 0.30],
+        secondary: [0.55, 0.62, 0.70],
+        accent: [0.78, 0.84, 0.92],
+        shieldOuter: [0.14, 0.25, 0.42],
+        shieldMid: [0.72, 0.78, 0.84],
+        shieldCore: [0.10, 0.18, 0.30],
+        speedMult: 1.22,
+        dmgMult: 0.95,
+        leapMult: 1.12
+      },
+      {
+        id: "endgame",
+        name: "Endgame Scale (Worthy)",
+        tag: "Lightning Slam",
+        desc: "Reinforced vibranium-weave scale armor. Shockwave Slam (Q) unleashes storm-charged lightning!",
+        primary: [0.09, 0.22, 0.48],
+        secondary: [0.75, 0.15, 0.18],
+        accent: [0.45, 0.82, 1.0],
+        shieldOuter: [0.85, 0.12, 0.16],
+        shieldMid: [0.95, 0.96, 0.98],
+        shieldCore: [0.12, 0.32, 0.75],
+        speedMult: 1.05,
+        dmgMult: 1.25,
+        leapMult: 1.08,
+        lightning: true
+      },
+      {
+        id: "nomad",
+        name: "Nomad Tactical",
+        tag: "Heavy Melee",
+        desc: "Dark charcoal & crimson battle-worn armor with enhanced melee and shield-bash impact.",
+        primary: [0.14, 0.15, 0.18],
+        secondary: [0.65, 0.12, 0.16],
+        accent: [0.72, 0.74, 0.78],
+        shieldOuter: [0.22, 0.24, 0.28],
+        shieldMid: [0.65, 0.12, 0.16],
+        shieldCore: [0.12, 0.14, 0.18],
+        speedMult: 0.98,
+        dmgMult: 1.32,
+        leapMult: 1.0
+      },
+      {
+        id: "hydra_stomper",
+        name: "Exo-Shield Mk-I",
+        tag: "Super Leap",
+        desc: "Experimental Wakandan-tech exo-frame boosting super-leaps and armor integrity.",
+        primary: [0.16, 0.42, 0.32],
+        secondary: [0.88, 0.68, 0.18],
+        accent: [0.90, 0.95, 0.92],
+        shieldOuter: [0.85, 0.65, 0.16],
+        shieldMid: [0.92, 0.94, 0.96],
+        shieldCore: [0.16, 0.42, 0.32],
+        speedMult: 1.06,
+        dmgMult: 1.15,
+        leapMult: 1.35
+      }
+    ];
+
+    const WEATHERS = [
+      { label: "☀ Day", sky: [0.46, 0.70, 0.95], fog: [0.58, 0.76, 0.92], sun: [1.0, 0.96, 0.88], amb: [0.42, 0.46, 0.54], dir: [0.6, 0.9, 0.4], dens: 0.0022 },
+      { label: "🌅 Sunset", sky: [0.82, 0.45, 0.34], fog: [0.78, 0.48, 0.40], sun: [1.0, 0.68, 0.42], amb: [0.36, 0.28, 0.34], dir: [0.8, 0.35, -0.5], dens: 0.0026 },
+      { label: "🌙 Night", sky: [0.04, 0.07, 0.15], fog: [0.06, 0.09, 0.18], sun: [0.45, 0.58, 0.88], amb: [0.18, 0.22, 0.32], dir: [-0.5, 0.8, 0.4], dens: 0.0030 },
+      { label: "⛈ Storm", sky: [0.14, 0.18, 0.25], fog: [0.18, 0.22, 0.29], sun: [0.55, 0.65, 0.78], amb: [0.24, 0.28, 0.34], dir: [0.3, 0.7, 0.6], dens: 0.0036 }
+    ];
+
+    // =========================================================================
+    // 4. WORLD GENERATION (City Blocks, Skyscrapers, Harbor, Bridges, Props)
+    // =========================================================================
+    const buildings = [];
+    const props = []; // Destructible Hydra crates & vehicles
+    const enemies = [];
+    const projectiles = [];
+    const particles = [];
+    const rings = [];
+    const relays = [];
+    let riftCore = null;
+
+    function buildCity() {
+      buildings.length = 0;
+      const blockSize = 36;
+      const roadWidth = 14;
+      const step = blockSize + roadWidth;
+
+      // Deterministic pseudo-random
+      let seed = 4219;
+      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+      for (let gx = -3; gx <= 3; gx++) {
+        for (let gz = -3; gz <= 2; gz++) {
+          // Leave central plaza open for spawn & action
+          if (gx === 0 && gz === 0) continue;
+
+          const cx = gx * step;
+          const cz = gz * step;
+          const w = 18 + rand() * 14;
+          const d = 18 + rand() * 14;
+          const h = (Math.abs(gx) <= 1 && Math.abs(gz) <= 1) ? (28 + rand() * 44) : (18 + rand() * 36);
+          const shade = 0.20 + rand() * 0.18;
+          const tint = rand() > 0.5 ? [shade, shade + 0.04, shade + 0.10] : [shade + 0.04, shade + 0.04, shade + 0.06];
+
+          buildings.push({
+            x: cx, y: h * 0.5, z: cz,
+            w, h, d,
+            color: tint,
+            isTower: h > 55
+          });
+        }
+      }
+
+      // Northstar Harbor Pier at z > 135
+      buildings.push({ x: 0, y: 1.0, z: 165, w: 34, h: 2.0, d: 60, color: [0.34, 0.28, 0.24], isPier: true });
+      buildings.push({ x: -75, y: 1.0, z: 165, w: 22, h: 2.0, d: 52, color: [0.32, 0.28, 0.26], isPier: true });
+      buildings.push({ x: 75, y: 1.0, z: 165, w: 22, h: 2.0, d: 52, color: [0.32, 0.28, 0.26], isPier: true });
+    }
+
+    function spawnProps() {
+      props.length = 0;
+      for (let i = 0; i < 36; i++) {
+        const ang = (i / 36) * Math.PI * 2;
+        const rad = 22 + (i % 5) * 26;
+        const x = Math.cos(ang) * rad;
+        const z = Math.sin(ang) * rad;
+        const isCrate = i % 3 !== 0;
+        props.push({
+          x, y: isCrate ? 1.1 : 1.0, z,
+          w: isCrate ? 2.2 : 3.8,
+          h: isCrate ? 2.2 : 1.8,
+          d: isCrate ? 2.2 : 2.0,
+          hp: isCrate ? 25 : 40,
+          color: isCrate ? [0.22, 0.42, 0.24] : [0.72, 0.22, 0.20],
+          alive: true
+        });
+      }
+    }
+
+    // =========================================================================
+    // 5. PLAYER, VIBRANIUM SHIELD & GAME STATE
+    // =========================================================================
+    const player = {
+      x: 0, y: 1.8, z: 10,
+      vx: 0, vy: 0, vz: 0,
+      yaw: 0, pitch: 0.18,
+      armor: 100, maxArmor: 100,
+      stamina: 100, maxStamina: 100,
+      grounded: false,
+      jumpsLeft: 2,
+      blocking: false,
+      meleeTimer: 0,
+      slamCooldown: 0,
+      dashTimer: 0,
+      walkCycle: 0,
+      suitIndex: 0
+    };
+
+    const shield = {
+      state: "equipped", // "equipped" | "flying" | "returning"
+      x: 0, y: 0, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      spin: 0,
+      bouncesLeft: 4,
+      hitIds: new Set(),
+      flightTime: 0
+    };
+
+    const stats = {
+      distance: 0,
+      topSpeed: 0,
+      peakAlt: 0,
+      enemiesDefeated: 0,
+      ricochets: 0,
+      propsDestroyed: 0,
+      incidentsResolved: 0,
+      combo: 0,
+      comboTimer: 0
+    };
+
+    let currentMode = "explore";
+    let weatherIdx = 0;
+    let paused = true;
+    let waveNumber = 1;
+    let runTimer = 0;
+    let ringsCleared = 0;
+    let lockedEnemy = null;
+
+    // =========================================================================
+    // 6. MODE SETUP & SPAWNERS
+    // =========================================================================
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.opacity = "1";
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.opacity = "0"; }, 2200);
+    }
+
+    function setObjective(txt) {
+      document.getElementById("objectiveText").textContent = txt;
+    }
+
+    function spawnEnemy(type, x, y, z) {
+      const cfg = {
+        trooper: { hp: 50, maxHp: 50, speed: 7.5, radius: 1.1, h: 2.6, color: [0.22, 0.42, 0.20], accent: [0.85, 0.72, 0.18], fireRate: 2.2, flying: false },
+        drone:   { hp: 40, maxHp: 40, speed: 12.0, radius: 1.3, h: 1.2, color: [0.25, 0.28, 0.34], accent: [0.95, 0.25, 0.25], fireRate: 1.7, flying: true },
+        mech:    { hp: 140, maxHp: 140, speed: 5.0, radius: 1.8, h: 4.0, color: [0.35, 0.36, 0.38], accent: [0.95, 0.55, 0.12], fireRate: 1.4, flying: false }
+      }[type];
+      enemies.push({
+        id: Math.random().toString(36).slice(2),
+        type, x, y, z, vx: 0, vy: 0, vz: 0,
+        ...cfg,
+        cooldown: 0.8 + Math.random() * 1.2,
+        hitFlash: 0
+      });
+    }
+
+    function startMode(mode) {
+      currentMode = mode;
+      enemies.length = 0;
+      projectiles.length = 0;
+      rings.length = 0;
+      relays.length = 0;
+      riftCore = null;
+      lockedEnemy = null;
+
+      player.armor = player.maxArmor;
+      player.stamina = player.maxStamina;
+      player.x = 0; player.y = 2.0; player.z = 12;
+      player.vx = 0; player.vy = 0; player.vz = 0;
+      shield.state = "equipped";
+      document.getElementById("offlineOverlay").classList.add("hidden");
+      document.getElementById("offlineOverlay").classList.remove("flex");
+
+      const badge = document.getElementById("modeBadge");
+      if (mode === "explore") {
+        badge.textContent = "Explore City";
+        setObjective("Free Roam: Leap across skyscrapers, explore Northstar Harbor & smash crates.");
+        spawnProps();
+      } else if (mode === "patrol") {
+        badge.textContent = "City Patrol — Wave 1";
+        waveNumber = 1;
+        spawnPatrolWave(1);
+      } else if (mode === "invasion") {
+        badge.textContent = "Invasion — Close the Rift";
+        setObjective("Destroy all 3 Hydra Relays to expose the Sky Rift Core!");
+        const relayPos = [[-45, 22, -40], [45, 26, -35], [0, 18, -75]];
+        relayPos.forEach((p, idx) => {
+          relays.push({ id: "relay-" + idx, x: p[0], y: p[1], z: p[2], hp: 120, maxHp: 120, alive: true });
+        });
+        riftCore = { x: 0, y: 52, z: -55, hp: 280, maxHp: 280, shielded: true, alive: true };
+        for (let i = 0; i < 5; i++) {
+          spawnEnemy(i % 2 === 0 ? "drone" : "trooper", (i - 2) * 18, 8, -30);
+        }
+      } else if (mode === "run") {
+        badge.textContent = "Shield Run — Time Trial";
+        runTimer = 0;
+        ringsCleared = 0;
+        const ringCoords = [
+          [0, 6, -15], [0, 14, -45], [25, 22, -65], [50, 18, -30],
+          [50, 10, 15], [25, 16, 45], [-20, 20, 45], [-50, 14, 15],
+          [-45, 24, -25], [0, 12, 0]
+        ];
+        ringCoords.forEach((c, i) => rings.push({ x: c[0], y: c[1], z: c[2], cleared: false, active: i === 0 }));
+        setObjective("Shield Run: Pass through ring 1 / 10");
+      }
+
+      paused = false;
+      document.getElementById("menuModal").classList.add("hidden");
+      showToast(badge.textContent);
+    }
+
+    function spawnPatrolWave(wave) {
+      const count = 4 + wave * 2;
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2;
+        const rad = 28 + Math.random() * 25;
+        const type = (i % 5 === 4 && wave >= 2) ? "mech" : (i % 3 === 2 ? "drone" : "trooper");
+        spawnEnemy(type, Math.cos(ang) * rad, type === "drone" ? 10 : 2, Math.sin(ang) * rad);
+      }
+      document.getElementById("modeBadge").textContent = `City Patrol — Wave ${wave}`;
+      setObjective(`Wave ${wave}: Neutralize ${count} Hydra hostiles!`);
+    }
+
+    // =========================================================================
+    // 7. INPUT HANDLING (Keyboard, Mouse PointerLock + Drag Fallback, Touch)
+    // =========================================================================
+    const keys = {};
+    let isDragging = false;
+    let lastMouseX = 0, lastMouseY = 0;
+
+    window.addEventListener("keydown", (e) => {
+      const k = e.code;
+      keys[k] = true;
+
+      if (k === "KeyP" || k === "Escape") {
+        toggleModal("menuModal");
+        return;
+      }
+      if (k === "KeyG") { toggleModal("hangarModal"); return; }
+      if (k === "KeyH") { toggleModal("controlsModal"); return; }
+      if (k === "KeyR" && player.armor <= 0) { startMode(currentMode); return; }
+
+      if (paused || player.armor <= 0) return;
+
+      if (k === "Space") {
+        e.preventDefault();
+        triggerLeap();
+      } else if (k === "KeyF") {
+        throwShield();
+      } else if (k === "KeyJ") {
+        triggerMelee();
+      } else if (k === "KeyQ") {
+        triggerSlam();
+      } else if (k === "Tab") {
+        e.preventDefault();
+        cycleLockOn();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+    canvas.addEventListener("mousedown", (e) => {
+      Sound.init();
+      if (paused || player.armor <= 0) return;
+      if (document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock?.();
+      }
+      isDragging = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      if (e.button === 0) throwShield();
+      if (e.button === 2) player.blocking = true;
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      isDragging = false;
+      if (e.button === 2) player.blocking = false;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (paused) return;
+      if (document.pointerLockElement === canvas) {
+        player.yaw -= e.movementX * 0.0026;
+        player.pitch = Math.max(-0.55, Math.min(0.95, player.pitch + e.movementY * 0.0022));
+      } else if (isDragging) {
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+        player.yaw -= dx * 0.004;
+        player.pitch = Math.max(-0.55, Math.min(0.95, player.pitch + dy * 0.003));
+      }
+    });
+
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    // Touch controls setup
+    let touchMove = { x: 0, z: 0 };
+    if ("ontouchstart" in window || navigator.maxTouchPoints > 0) {
+      document.getElementById("touchControls").classList.remove("hidden");
+      document.getElementById("touchControls").classList.add("flex");
+      const pad = document.getElementById("touchPad");
+      const knob = document.getElementById("touchKnob");
+      pad.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        const rect = pad.getBoundingClientRect();
+        const t = e.touches[0];
+        let dx = (t.clientX - (rect.left + rect.width / 2)) / 42;
+        let dy = (t.clientY - (rect.top + rect.height / 2)) / 42;
+        const len = Math.hypot(dx, dy);
+        if (len > 1) { dx /= len; dy /= len; }
+        touchMove.x = dx; touchMove.z = dy;
+        knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
+      });
+      pad.addEventListener("touchend", () => {
+        touchMove.x = 0; touchMove.z = 0;
+        knob.style.transform = "translate(0,0)";
+      });
+      document.getElementById("tThrow").addEventListener("touchstart", (e) => { e.preventDefault(); throwShield(); });
+      document.getElementById("tGuard").addEventListener("touchstart", (e) => { e.preventDefault(); player.blocking = true; });
+      document.getElementById("tGuard").addEventListener("touchend", () => { player.blocking = false; });
+      document.getElementById("tLeap").addEventListener("touchstart", (e) => { e.preventDefault(); triggerLeap(); });
+      document.getElementById("tSlam").addEventListener("touchstart", (e) => { e.preventDefault(); triggerSlam(); });
+    }
+
+    // =========================================================================
+    // 8. COMBAT & MOVEMENT ABILITIES
+    // =========================================================================
+    function getSuit() { return SUITS[player.suitIndex]; }
+
+    function triggerLeap() {
+      if (player.jumpsLeft <= 0) return;
+      const suit = getSuit();
+      player.vy = (player.grounded ? 19.5 : 16.5) * suit.leapMult;
+      player.grounded = false;
+      player.jumpsLeft--;
+      Sound.leap();
+      spawnBurst(player.x, player.y - 1.2, player.z, [0.8, 0.9, 1.0], 8);
+    }
+
+    function throwShield() {
+      if (shield.state !== "equipped") return;
+      Sound.shieldThrow();
+      shield.state = "flying";
+      shield.x = player.x;
+      shield.y = player.y + 0.5;
+      shield.z = player.z;
+      shield.bouncesLeft = 4;
+      shield.hitIds.clear();
+      shield.flightTime = 0;
+
+      // Aim toward locked enemy or camera forward
+      let dx = -Math.sin(player.yaw) * Math.cos(player.pitch * 0.7);
+      let dy = -Math.sin(player.pitch * 0.7) + 0.05;
+      let dz = -Math.cos(player.yaw) * Math.cos(player.pitch * 0.7);
+      if (lockedEnemy && lockedEnemy.hp > 0) {
+        dx = lockedEnemy.x - shield.x;
+        dy = lockedEnemy.y - shield.y;
+        dz = lockedEnemy.z - shield.z;
+      }
+      const len = Math.hypot(dx, dy, dz) || 1;
+      const speed = 58;
+      shield.vx = (dx / len) * speed;
+      shield.vy = (dy / len) * speed;
+      shield.vz = (dz / len) * speed;
+    }
+
+    function triggerMelee() {
+      if (player.meleeTimer > 0) return;
+      player.meleeTimer = 0.32;
+      Sound.hit();
+      const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+      const dmg = 34 * getSuit().dmgMult;
+
+      // Hit enemies in front arc
+      for (const e of enemies) {
+        const dx = e.x - player.x, dz = e.z - player.z;
+        const dist = Math.hypot(dx, e.y - player.y, dz);
+        if (dist < 4.5) {
+          damageEnemy(e, dmg, dx * 6, 6, dz * 6);
+        }
+      }
+      // Hit props
+      for (const p of props) {
+        if (!p.alive) continue;
+        if (Math.hypot(p.x - (player.x + fx * 2), p.z - (player.z + fz * 2)) < 3.6) {
+          damageProp(p, dmg);
+        }
+      }
+    }
+
+    function triggerSlam() {
+      if (player.slamCooldown > 0 || player.stamina < 25) return;
+      player.stamina -= 25;
+      player.slamCooldown = 2.2;
+      const isLightning = !!getSuit().lightning;
+      Sound.slam();
+      const burstCol = isLightning ? [0.45, 0.85, 1.0] : [0.95, 0.35, 0.25];
+      spawnBurst(player.x, player.y - 0.8, player.z, burstCol, 24);
+      showToast(isLightning ? "⚡ WORTHY LIGHTNING SLAM!" : "★ STAR-SPANGLED SHOCKWAVE!");
+
+      const dmg = (isLightning ? 85 : 55) * getSuit().dmgMult;
+      for (const e of enemies) {
+        const dx = e.x - player.x, dz = e.z - player.z;
+        const dist = Math.hypot(dx, e.y - player.y, dz);
+        if (dist < 13) {
+          damageEnemy(e, dmg, (dx / (dist || 1)) * 18, 12, (dz / (dist || 1)) * 18);
+        }
+      }
+      for (const p of props) {
+        if (p.alive && Math.hypot(p.x - player.x, p.z - player.z) < 12) {
+          damageProp(p, dmg);
+        }
+      }
+      for (const r of relays) {
+        if (r.alive && Math.hypot(r.x - player.x, r.y - player.y, r.z - player.z) < 14) {
+          damageRelay(r, dmg);
+        }
+      }
+    }
+
+    function cycleLockOn() {
+      if (enemies.length === 0) { lockedEnemy = null; return; }
+      let best = null, bestD = 999;
+      for (const e of enemies) {
+        const d = Math.hypot(e.x - player.x, e.y - player.y, e.z - player.z);
+        if (d < bestD && e !== lockedEnemy) { bestD = d; best = e; }
+      }
+      lockedEnemy = best || enemies[0];
+      if (lockedEnemy) showToast("Target Locked");
+    }
+
+    function spawnBurst(x, y, z, color, count) {
+      for (let i = 0; i < count; i++) {
+        particles.push({
+          x, y, z,
+          vx: (Math.random() - 0.5) * 18,
+          vy: Math.random() * 12 + 2,
+          vz: (Math.random() - 0.5) * 18,
+          life: 0.4 + Math.random() * 0.45,
+          size: 0.25 + Math.random() * 0.35,
+          color
+        });
+      }
+    }
+
+    function damageEnemy(e, dmg, kx = 0, ky = 0, kz = 0) {
+      e.hp -= dmg;
+      e.vx += kx; e.vy += ky; e.vz += kz;
+      e.hitFlash = 0.15;
+      stats.combo++;
+      stats.comboTimer = 3.0;
+      spawnBurst(e.x, e.y, e.z, [1.0, 0.85, 0.3], 8);
+      if (e.hp <= 0) {
+        stats.enemiesDefeated++;
+        spawnBurst(e.x, e.y, e.z, e.accent, 18);
+        const idx = enemies.indexOf(e);
+        if (idx >= 0) enemies.splice(idx, 1);
+        if (lockedEnemy === e) lockedEnemy = null;
+
+        if (currentMode === "patrol" && enemies.length === 0) {
+          stats.incidentsResolved++;
+          waveNumber++;
+          showToast(`Wave ${waveNumber - 1} Cleared!`);
+          setTimeout(() => { if (currentMode === "patrol") spawnPatrolWave(waveNumber); }, 1500);
+        }
+      }
+    }
+
+    function damageProp(p, dmg) {
+      p.hp -= dmg;
+      if (p.hp <= 0 && p.alive) {
+        p.alive = false;
+        stats.propsDestroyed++;
+        spawnBurst(p.x, p.y + 0.5, p.z, p.color, 14);
+      }
+    }
+
+    function damageRelay(r, dmg) {
+      if (!r.alive) return;
+      r.hp -= dmg;
+      spawnBurst(r.x, r.y, r.z, [0.7, 0.4, 1.0], 10);
+      if (r.hp <= 0) {
+        r.alive = false;
+        showToast("Hydra Relay Destroyed!");
+        const remaining = relays.filter(x => x.alive).length;
+        if (remaining === 0 && riftCore) {
+          riftCore.shielded = false;
+          setObjective("Rift Shield Down! Throw your shield at the Sky Rift Core!");
+          showToast("RIFT CORE EXPOSED!");
+        } else {
+          setObjective(`${remaining} Hydra Relays remaining!`);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. PHYSICS & GAME UPDATE LOOP
+    // =========================================================================
+    function getFloorAt(x, z, curY) {
+      let floor = 0;
+      // Harbor water level is 0, piers are 2.0
+      for (const b of buildings) {
+        const top = b.y + b.h * 0.5;
+        if (Math.abs(x - b.x) < b.w * 0.5 + 0.7 && Math.abs(z - b.z) < b.d * 0.5 + 0.7) {
+          if (curY >= top - 1.6) {
+            floor = Math.max(floor, top);
+          }
+        }
+      }
+      return floor;
+    }
+
+    function resolveWallCollisions(ent, radius) {
+      for (const b of buildings) {
+        const top = b.y + b.h * 0.5;
+        if (ent.y - 1.2 >= top - 0.5) continue; // Above roof
+        const hx = b.w * 0.5 + radius;
+        const hz = b.d * 0.5 + radius;
+        const dx = ent.x - b.x;
+        const dz = ent.z - b.z;
+        if (Math.abs(dx) < hx && Math.abs(dz) < hz) {
+          const ox = hx - Math.abs(dx);
+          const oz = hz - Math.abs(dz);
+          if (ox < oz) {
+            ent.x += dx > 0 ? ox : -ox;
+            ent.vx = 0;
+          } else {
+            ent.z += dz > 0 ? oz : -oz;
+            ent.vz = 0;
+          }
+        }
+      }
+    }
+
+    function update(dt) {
+      if (paused || player.armor <= 0) return;
+
+      // Keyboard camera turn fallback (Left/Right arrows)
+      if (keys["ArrowLeft"]) player.yaw += 2.2 * dt;
+      if (keys["ArrowRight"]) player.yaw -= 2.2 * dt;
+
+      // Guard via K key or RMB
+      const blocking = player.blocking || !!keys["KeyK"];
+
+      // Movement
+      let mx = touchMove.x, mz = touchMove.z;
+      if (keys["KeyW"] || keys["ArrowUp"]) mz -= 1;
+      if (keys["KeyS"] || keys["ArrowDown"]) mz += 1;
+      if (keys["KeyA"]) mx -= 1;
+      if (keys["KeyD"]) mx += 1;
+
+      const suit = getSuit();
+      const sprinting = (keys["ShiftLeft"] || keys["ShiftRight"]) && player.stamina > 2;
+      if (sprinting && (mx !== 0 || mz !== 0)) {
+        player.stamina = Math.max(0, player.stamina - 18 * dt);
+      } else {
+        player.stamina = Math.min(player.maxStamina, player.stamina + 14 * dt);
+      }
+
+      const moveSpeed = (blocking ? 9 : (sprinting ? 28 : 16)) * suit.speedMult;
+      const len = Math.hypot(mx, mz);
+      if (len > 0.01) {
+        mx /= len; mz /= len;
+        const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+        const wx = mx * cos + mz * sin;
+        const wz = -mx * sin + mz * cos;
+        player.vx = wx * moveSpeed;
+        player.vz = wz * moveSpeed;
+        player.walkCycle += dt * (sprinting ? 14 : 9);
+      } else {
+        player.vx *= Math.pow(0.001, dt);
+        player.vz *= Math.pow(0.001, dt);
+      }
+
+      // Gravity
+      player.vy -= 38 * dt;
+      const prevX = player.x, prevZ = player.z;
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+      player.z += player.vz * dt;
+
+      // World bounds
+      player.x = Math.max(-210, Math.min(210, player.x));
+      player.z = Math.max(-210, Math.min(210, player.z));
+
+      resolveWallCollisions(player, 0.8);
+      const floor = getFloorAt(player.x, player.z, player.y - 1.2);
+      if (player.y - 1.2 <= floor) {
+        player.y = floor + 1.2;
+        player.vy = 0;
+        player.grounded = true;
+        player.jumpsLeft = 2;
+      } else {
+        player.grounded = false;
+      }
+
+      // Stats tracking
+      const stepDist = Math.hypot(player.x - prevX, player.z - prevZ);
+      stats.distance += stepDist / 1000;
+      const kmh = Math.round(Math.hypot(player.vx, player.vy, player.vz) * 3.6);
+      if (kmh > stats.topSpeed) stats.topSpeed = kmh;
+      const alt = Math.max(0, Math.round(player.y - 1.2));
+      if (alt > stats.peakAlt) stats.peakAlt = alt;
+
+      if (player.meleeTimer > 0) player.meleeTimer -= dt;
+      if (player.slamCooldown > 0) player.slamCooldown -= dt;
+      if (stats.comboTimer > 0) {
+        stats.comboTimer -= dt;
+        if (stats.comboTimer <= 0) stats.combo = 0;
+      }
+
+      // Update Vibranium Shield
+      updateShield(dt);
+
+      // Update Enemies
+      updateEnemies(dt);
+
+      // Update Projectiles
+      updateProjectiles(dt);
+
+      // Update Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.vy -= 22 * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // Update Shield Run Rings
+      if (currentMode === "run") {
+        runTimer += dt;
+        const activeRing = rings.find(r => r.active);
+        if (activeRing && Math.hypot(player.x - activeRing.x, player.y - activeRing.y, player.z - activeRing.z) < 5.5) {
+          activeRing.active = false;
+          activeRing.cleared = true;
+          ringsCleared++;
+          Sound.ring();
+          spawnBurst(activeRing.x, activeRing.y, activeRing.z, [1.0, 0.85, 0.2], 16);
+          const next = rings.find(r => !r.cleared);
+          if (next) {
+            next.active = true;
+            setObjective(`Shield Run: Ring ${ringsCleared + 1} / ${rings.length} (${runTimer.toFixed(1)}s)`);
+          } else {
+            stats.incidentsResolved++;
+            setObjective(`Course Complete in ${runTimer.toFixed(2)}s!`);
+            showToast(`COURSE COMPLETE: ${runTimer.toFixed(2)}s!`);
+          }
+        }
+      }
+
+      // Update HUD
+      document.getElementById("hudArmorVal").textContent = Math.max(0, Math.round(player.armor)) + "%";
+      document.getElementById("hudArmorBar").style.width = Math.max(0, (player.armor / player.maxArmor) * 100) + "%";
+      document.getElementById("hudStaminaVal").textContent = Math.round(player.stamina) + "%";
+      document.getElementById("hudStaminaBar").style.width = (player.stamina / player.maxStamina) * 100 + "%";
+      document.getElementById("hudSpeed").textContent = kmh;
+      document.getElementById("hudAlt").textContent = alt;
+
+      const sState = document.getElementById("hudShieldState");
+      if (blocking) {
+        sState.textContent = "BLOCKING";
+        sState.className = "font-mono text-[11px] px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 border border-sky-400/40";
+      } else if (shield.state === "equipped") {
+        sState.textContent = "SHIELD READY";
+        sState.className = "font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30";
+      } else {
+        sState.textContent = "IN FLIGHT";
+        sState.className = "font-mono text-[11px] px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-400/40";
+      }
+
+      const comboEl = document.getElementById("hudCombo");
+      if (stats.combo > 1) {
+        comboEl.classList.remove("hidden");
+        comboEl.textContent = `x${stats.combo} COMBO`;
+      } else {
+        comboEl.classList.add("hidden");
+      }
+    }
+
+    function updateShield(dt) {
+      if (shield.state === "equipped") return;
+      shield.spin += 22 * dt;
+      shield.flightTime += dt;
+
+      if (shield.state === "flying") {
+        shield.x += shield.vx * dt;
+        shield.y += shield.vy * dt;
+        shield.z += shield.vz * dt;
+
+        const dmg = 42 * getSuit().dmgMult;
+
+        // Check enemy hits & ricochet!
+        for (const e of enemies) {
+          if (shield.hitIds.has(e.id)) continue;
+          if (Math.hypot(shield.x - e.x, shield.y - e.y, shield.z - e.z) < e.radius + 1.2) {
+            shield.hitIds.add(e.id);
+            Sound.shieldClang();
+            stats.ricochets++;
+            damageEnemy(e, dmg, shield.vx * 0.15, 4, shield.vz * 0.15);
+            ricochetNext();
+            break;
+          }
+        }
+
+        // Check Relays & Rift Core
+        for (const r of relays) {
+          if (r.alive && !shield.hitIds.has(r.id) && Math.hypot(shield.x - r.x, shield.y - r.y, shield.z - r.z) < 3.0) {
+            shield.hitIds.add(r.id);
+            Sound.shieldClang();
+            damageRelay(r, dmg);
+            ricochetNext();
+          }
+        }
+        if (riftCore && riftCore.alive && !riftCore.shielded && Math.hypot(shield.x - riftCore.x, shield.y - riftCore.y, shield.z - riftCore.z) < 5.5) {
+          Sound.shieldClang();
+          riftCore.hp -= dmg;
+          spawnBurst(riftCore.x, riftCore.y, riftCore.z, [0.9, 0.3, 1.0], 16);
+          shield.state = "returning";
+          if (riftCore.hp <= 0) {
+            riftCore.alive = false;
+            stats.incidentsResolved++;
+            setObjective("INVASION STOPPED! Sky Rift Closed!");
+            showToast("★ VICTORY! RIFT CLOSED!");
+          }
+        }
+
+        // Check props
+        for (const p of props) {
+          if (p.alive && Math.hypot(shield.x - p.x, shield.y - p.y, shield.z - p.z) < 2.4) {
+            Sound.shieldClang();
+            damageProp(p, dmg);
+          }
+        }
+
+        // Wall / ground bounce
+        if (shield.y <= 0.6) {
+          shield.y = 0.6;
+          shield.vy = Math.abs(shield.vy) * 0.6;
+          Sound.shieldClang();
+          shield.bouncesLeft--;
+        }
+
+        if (shield.flightTime > 0.75 || shield.bouncesLeft <= 0) {
+          shield.state = "returning";
+        }
+      } else if (shield.state === "returning") {
+        const tx = player.x, ty = player.y + 0.5, tz = player.z;
+        const dx = tx - shield.x, dy = ty - shield.y, dz = tz - shield.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist < 2.2 || shield.flightTime > 3.2) {
+          shield.state = "equipped";
+        } else {
+          const spd = 65;
+          shield.x += (dx / dist) * spd * dt;
+          shield.y += (dy / dist) * spd * dt;
+          shield.z += (dz / dist) * spd * dt;
+        }
+      }
+    }
+
+    function ricochetNext() {
+      shield.bouncesLeft--;
+      if (shield.bouncesLeft <= 0) {
+        shield.state = "returning";
+        return;
+      }
+      // Find nearest unhit enemy
+      let next = null, bestD = 32;
+      for (const e of enemies) {
+        if (shield.hitIds.has(e.id)) continue;
+        const d = Math.hypot(e.x - shield.x, e.y - shield.y, e.z - shield.z);
+        if (d < bestD) { bestD = d; next = e; }
+      }
+      if (next) {
+        const dx = next.x - shield.x, dy = next.y - shield.y, dz = next.z - shield.z;
+        const len = Math.hypot(dx, dy, dz) || 1;
+        shield.vx = (dx / len) * 58;
+        shield.vy = (dy / len) * 58;
+        shield.vz = (dz / len) * 58;
+      } else {
+        shield.state = "returning";
+      }
+    }
+
+    function updateEnemies(dt) {
+      for (const e of enemies) {
+        if (e.hitFlash > 0) e.hitFlash -= dt;
+        const dx = player.x - e.x, dy = player.y - e.y, dz = player.z - e.z;
+        const dist = Math.hypot(dx, dy, dz) || 1;
+
+        // Move toward player if far
+        const desiredDist = e.flying ? 16 : 11;
+        if (dist > desiredDist) {
+          e.vx += ((dx / dist) * e.speed - e.vx) * 2.5 * dt;
+          e.vz += ((dz / dist) * e.speed - e.vz) * 2.5 * dt;
+        } else {
+          e.vx *= 0.9; e.vz *= 0.9;
+        }
+
+        if (e.flying) {
+          const targetY = Math.max(8, player.y + 4);
+          e.vy += ((targetY - e.y) * 2.0 - e.vy) * 2.5 * dt;
+        } else {
+          e.vy -= 30 * dt;
+        }
+
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.z += e.vz * dt;
+
+        if (!e.flying) {
+          const floor = getFloorAt(e.x, e.z, e.y - e.h * 0.5);
+          if (e.y - e.h * 0.5 <= floor) {
+            e.y = floor + e.h * 0.5;
+            e.vy = 0;
+          }
+        }
+
+        // Fire plasma bolt
+        e.cooldown -= dt;
+        if (e.cooldown <= 0 && dist < 55) {
+          e.cooldown = e.fireRate + Math.random() * 0.8;
+          Sound.laser();
+          projectiles.push({
+            x: e.x, y: e.y + 0.4, z: e.z,
+            vx: (dx / dist) * 32,
+            vy: (dy / dist) * 32,
+            vz: (dz / dist) * 32,
+            fromPlayer: false,
+            life: 2.8
+          });
+        }
+      }
+    }
+
+    function updateProjectiles(dt) {
+      const blocking = player.blocking || !!keys["KeyK"];
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const b = projectiles[i];
+        b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+        b.life -= dt;
+
+        if (!b.fromPlayer) {
+          if (Math.hypot(b.x - player.x, b.y - player.y, b.z - player.z) < 1.8) {
+            if (blocking) {
+              // Deflect bolt back!
+              Sound.shieldClang();
+              b.fromPlayer = true;
+              b.vx = -b.vx * 1.4;
+              b.vy = -b.vy * 1.4;
+              b.vz = -b.vz * 1.4;
+              b.life = 2.0;
+              spawnBurst(b.x, b.y, b.z, [0.4, 0.85, 1.0], 6);
+              continue;
+            } else {
+              player.armor -= 8;
+              Sound.hit();
+              spawnBurst(player.x, player.y, player.z, [1.0, 0.25, 0.25], 6);
+              projectiles.splice(i, 1);
+              if (player.armor <= 0) {
+                player.armor = 0;
+                document.getElementById("offlineOverlay").classList.remove("hidden");
+                document.getElementById("offlineOverlay").classList.add("flex");
+                document.exitPointerLock?.();
+              }
+              continue;
+            }
+          }
+        } else {
+          // Deflected bolt hitting enemies
+          for (const e of enemies) {
+            if (Math.hypot(b.x - e.x, b.y - e.y, b.z - e.z) < e.radius + 1.0) {
+              damageEnemy(e, 35);
+              b.life = 0;
+              break;
+            }
+          }
+        }
+
+        if (b.life <= 0) projectiles.splice(i, 1);
+      }
+    }
+
+    // =========================================================================
+    // 10. RENDER LOOP
+    // =========================================================================
+    function render() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w; canvas.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+
+      const weather = WEATHERS[weatherIdx];
+      gl.clearColor(weather.sky[0], weather.sky[1], weather.sky[2], 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.CULL_FACE);
+
+      const proj = mat4Perspective(62 * Math.PI / 180, w / Math.max(1, h), 0.3, 420);
+      const camDist = 7.5;
+      const camX = player.x + Math.sin(player.yaw) * Math.cos(player.pitch) * camDist;
+      const camY = Math.max(1.2, player.y + 1.4 + Math.sin(player.pitch) * camDist);
+      const camZ = player.z + Math.cos(player.yaw) * Math.cos(player.pitch) * camDist;
+      const view = mat4LookAt([camX, camY, camZ], [player.x, player.y + 0.9, player.z], [0, 1, 0]);
+
+      gl.uniformMatrix4fv(loc.uProj, false, proj);
+      gl.uniformMatrix4fv(loc.uView, false, view);
+      gl.uniform3fv(loc.uSunDir, weather.dir);
+      gl.uniform3fv(loc.uSunColor, weather.sun);
+      gl.uniform3fv(loc.uAmbient, weather.amb);
+      gl.uniform3fv(loc.uFogColor, weather.fog);
+      gl.uniform1f(loc.uFogDensity, weather.dens);
+      gl.uniform3fv(loc.uCamPos, [camX, camY, camZ]);
+
+      // Ground (City Asphalt + Northstar Harbor Water)
+      drawMesh(cubeMesh, mat4TRS(0, -0.5, -20, 0, 0, 0, 320, 1, 290), [0.14, 0.16, 0.20]);
+      drawMesh(cubeMesh, mat4TRS(0, -0.6, 175, 0, 0, 0, 440, 1, 110), [0.06, 0.22, 0.38], 0.08);
+
+      // Buildings
+      for (const b of buildings) {
+        drawMesh(cubeMesh, mat4TRS(b.x, b.y, b.z, 0, 0, 0, b.w, b.h, b.d), b.color, 0, b.isPier ? 0 : 1);
+      }
+
+      // Destructible Props
+      for (const p of props) {
+        if (!p.alive) continue;
+        drawMesh(cubeMesh, mat4TRS(p.x, p.y, p.z, 0, 0, 0, p.w, p.h, p.d), p.color);
+      }
+
+      // Draw Captain America
+      drawCaptainAmerica();
+
+      // Draw Flying Shield
+      if (shield.state !== "equipped") {
+        drawShield(shield.x, shield.y, shield.z, 0, shield.spin, 0, 1.35);
+      }
+
+      // Draw Enemies
+      for (const e of enemies) {
+        const col = e.hitFlash > 0 ? [1, 1, 1] : e.color;
+        if (e.type === "drone") {
+          drawMesh(discMesh, mat4TRS(e.x, e.y, e.z, 0, 0, 0, 2.2, 0.5, 2.2), col);
+          drawMesh(cubeMesh, mat4TRS(e.x, e.y, e.z, 0, 0, 0, 0.7, 0.6, 0.7), e.accent, 0.7);
+        } else {
+          drawMesh(cubeMesh, mat4TRS(e.x, e.y, e.z, 0, 0, 0, e.radius * 1.1, e.h * 0.7, e.radius * 0.8), col);
+          drawMesh(cubeMesh, mat4TRS(e.x, e.y + e.h * 0.35, e.z, 0, 0, 0, 0.65, 0.65, 0.65), e.accent, 0.2);
+        }
+        if (lockedEnemy === e) {
+          drawMesh(discMesh, mat4TRS(e.x, e.y + e.h * 0.75, e.z, 0, 0, 0, 1.4, 0.12, 1.4), [1.0, 0.2, 0.2], 0.9);
+        }
+      }
+
+      // Relays & Rift Core (Invasion)
+      for (const r of relays) {
+        if (!r.alive) continue;
+        drawMesh(cubeMesh, mat4TRS(r.x, r.y, r.z, 0, performance.now() * 0.001, 0, 2.5, 7, 2.5), [0.55, 0.2, 0.95], 0.65);
+      }
+      if (riftCore && riftCore.alive) {
+        const t = performance.now() * 0.002;
+        const c = riftCore.shielded ? [0.45, 0.25, 0.85] : [1.0, 0.2, 0.45];
+        drawMesh(cubeMesh, mat4TRS(riftCore.x, riftCore.y, riftCore.z, t, t * 0.7, 0, 8, 8, 8), c, 0.85);
+      }
+
+      // Shield Run Rings
+      for (const r of rings) {
+        if (r.cleared) continue;
+        const col = r.active ? [1.0, 0.82, 0.18] : [0.25, 0.45, 0.75];
+        drawMesh(discMesh, mat4TRS(r.x, r.y, r.z, Math.PI * 0.5, 0, 0, 7.5, 0.35, 7.5), col, r.active ? 0.8 : 0.2);
+      }
+
+      // Projectiles & Particles
+      for (const b of projectiles) {
+        drawMesh(cubeMesh, mat4TRS(b.x, b.y, b.z, 0, 0, 0, 0.45, 0.45, 0.45), b.fromPlayer ? [0.3, 0.85, 1.0] : [0.3, 1.0, 0.35], 0.95);
+      }
+      for (const p of particles) {
+        drawMesh(cubeMesh, mat4TRS(p.x, p.y, p.z, 0, 0, 0, p.size, p.size, p.size), p.color, 0.6);
+      }
+    }
+
+    function drawShield(x, y, z, rx, ry, rz, scale = 1.15) {
+      const suit = getSuit();
+      drawMesh(discMesh, mat4TRS(x, y, z, rx, ry, rz, scale, 0.14, scale), suit.shieldOuter, 0.1);
+      drawMesh(discMesh, mat4TRS(x, y, z, rx, ry, rz, scale * 0.68, 0.17, scale * 0.68), suit.shieldMid, 0.1);
+      drawMesh(discMesh, mat4TRS(x, y, z, rx, ry, rz, scale * 0.36, 0.20, scale * 0.36), suit.shieldCore, 0.15);
+    }
+
+    function drawCaptainAmerica() {
+      const suit = getSuit();
+      const px = player.x, py = player.y, pz = player.z;
+      const yaw = player.yaw;
+      const swing = Math.sin(player.walkCycle) * (Math.hypot(player.vx, player.vz) > 1 ? 0.55 : 0);
+      const cos = Math.cos(yaw), sin = Math.sin(yaw);
+
+      // Torso
+      drawMesh(cubeMesh, mat4TRS(px, py + 0.25, pz, 0, yaw, 0, 0.85, 1.0, 0.48), suit.primary);
+      // Star emblem
+      drawMesh(cubeMesh, mat4TRS(px - sin * 0.26, py + 0.35, pz - cos * 0.26, 0, yaw, 0, 0.28, 0.28, 0.08), suit.accent, 0.2);
+      // Head / Helmet
+      drawMesh(cubeMesh, mat4TRS(px, py + 1.02, pz, 0, yaw, 0, 0.50, 0.52, 0.50), suit.primary);
+      // Legs
+      drawMesh(cubeMesh, mat4TRS(px + cos * 0.22, py - 0.65, pz - sin * 0.22, swing, yaw, 0, 0.32, 0.85, 0.34), suit.primary);
+      drawMesh(cubeMesh, mat4TRS(px - cos * 0.22, py - 0.65, pz + sin * 0.22, -swing, yaw, 0, 0.32, 0.85, 0.34), suit.secondary);
+      // Arms
+      const meleeOff = player.meleeTimer > 0 ? 1.1 : 0;
+      drawMesh(cubeMesh, mat4TRS(px + cos * 0.58, py + 0.22, pz - sin * 0.58, -swing - meleeOff, yaw, 0, 0.26, 0.8, 0.26), suit.primary);
+      drawMesh(cubeMesh, mat4TRS(px - cos * 0.58, py + 0.22, pz + sin * 0.58, swing, yaw, 0, 0.26, 0.8, 0.26), suit.primary);
+
+      // Equipped Shield (in front when blocking, or on left arm)
+      if (shield.state === "equipped") {
+        const blocking = player.blocking || !!keys["KeyK"];
+        if (blocking) {
+          drawShield(px - sin * 0.72, py + 0.35, pz - cos * 0.72, Math.PI * 0.5, yaw, 0, 1.2);
+        } else {
+          drawShield(px - cos * 0.76, py + 0.22, pz + sin * 0.76, 0, yaw, Math.PI * 0.5, 1.05);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 11. UI & MODALS
+    // =========================================================================
+    function toggleModal(id) {
+      const el = document.getElementById(id);
+      const isHidden = el.classList.contains("hidden");
+      ["menuModal", "hangarModal", "controlsModal", "statsModal"].forEach(m => {
+        document.getElementById(m).classList.add("hidden");
+        document.getElementById(m).classList.remove("flex");
+      });
+      if (isHidden) {
+        el.classList.remove("hidden");
+        el.classList.add("flex");
+        paused = true;
+        document.exitPointerLock?.();
+        if (id === "statsModal") renderStats();
+      } else {
+        paused = false;
+      }
+    }
+
+    function renderHangar() {
+      const grid = document.getElementById("suitGrid");
+      grid.innerHTML = "";
+      SUITS.forEach((s, i) => {
+        const active = i === player.suitIndex;
+        const card = document.createElement("button");
+        card.className = `text-left p-3.5 rounded-xl border transition cursor-pointer ${active ? "bg-sky-950/70 border-sky-400" : "bg-slate-900/80 border-slate-700 hover:border-slate-500"}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-white">${s.name}</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-sky-300">${s.tag}</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">${s.desc}</p>
+        `;
+        card.onclick = () => {
+          player.suitIndex = i;
+          document.getElementById("hudSuitName").textContent = s.name;
+          renderHangar();
+          toggleModal("hangarModal");
+          showToast(`Equipped: ${s.name}`);
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    function renderStats() {
+      document.getElementById("statsBody").innerHTML = `
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">Distance Traveled</span><span>${stats.distance.toFixed(3)} km</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">Top Speed</span><span>${stats.topSpeed} km/h</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">Peak Altitude</span><span>${stats.peakAlt} m</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">Hydra Defeated</span><span>${stats.enemiesDefeated}</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">Shield Ricochets</span><span>${stats.ricochets}</span></div>
+        <div class="flex justify-between py-1 border-b border-slate-800"><span class="text-slate-400">Props Destroyed</span><span>${stats.propsDestroyed}</span></div>
+        <div class="flex justify-between py-1"><span class="text-slate-400">Incidents Resolved</span><span>${stats.incidentsResolved}</span></div>
+      `;
+    }
+
+    document.querySelectorAll(".mode-card").forEach(btn => {
+      btn.addEventListener("click", () => startMode(btn.dataset.mode));
+    });
+    document.getElementById("btnResume").onclick = () => startMode(currentMode);
+    document.getElementById("btnRetry").onclick = () => startMode(currentMode);
+    document.getElementById("btnMenu").onclick = () => toggleModal("menuModal");
+    document.getElementById("btnCloseMenu").onclick = () => toggleModal("menuModal");
+    document.getElementById("btnHangar").onclick = () => toggleModal("hangarModal");
+    document.getElementById("btnCloseHangar").onclick = () => toggleModal("hangarModal");
+    document.getElementById("btnControls").onclick = () => toggleModal("controlsModal");
+    document.getElementById("btnCloseControls").onclick = () => toggleModal("controlsModal");
+    document.getElementById("btnStats").onclick = () => toggleModal("statsModal");
+    document.getElementById("btnCloseStats").onclick = () => toggleModal("statsModal");
+
+    document.getElementById("btnWeather").onclick = () => {
+      weatherIdx = (weatherIdx + 1) % WEATHERS.length;
+      document.getElementById("btnWeather").textContent = WEATHERS[weatherIdx].label;
+    };
+    document.getElementById("btnAudio").onclick = () => {
+      Sound.muted = !Sound.muted;
+      document.getElementById("btnAudio").textContent = Sound.muted ? "🔇" : "🔊";
+    };
+    document.getElementById("btnFullscreen").onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    };
+
+    // Init & Main Loop
+    buildCity();
+    spawnProps();
+    renderHangar();
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>
